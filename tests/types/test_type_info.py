@@ -1,3 +1,4 @@
+import sys
 from typing import Annotated, TypeVar
 from unittest.mock import Mock
 
@@ -92,6 +93,24 @@ NestedTestType = Annotated[TestType, arc.Option(name="nested", short="n")]
 
 
 class TestParamInfo:
+    @pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 requires Python 3.12")
+    def test_generic_option_alias(self):
+        from typing import TypeAliasType
+
+        # Equivalent to `type ConfigOption[T] = Annotated[T, option]`.
+        T = TypeVar("T")
+        option = arc.Option(name="config", short="c")
+        ConfigOption = TypeAliasType(
+            "ConfigOption", Annotated[T, option], type_params=(T,)
+        )
+
+        @arc.command
+        def command(value: ConfigOption[int]):
+            return value
+
+        assert command("--config 42") == 42
+        assert command("-c 7") == 7
+
     def test_param_info(self, type_info):
         info = arc.Option(name="test")
         type_info.annotations = (info,)
@@ -134,6 +153,22 @@ class TestParamInfo:
 
 
 class TestAnalyze:
+    @pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 requires Python 3.12")
+    def test_annotated_alias_parameter_order(self):
+        from typing import TypeAliasType
+
+        T, U = TypeVar("T"), TypeVar("U")
+        option = arc.Option(name="pair")
+        Pair = TypeAliasType(
+            "Pair", Annotated[tuple[U, T], option], type_params=(T, U)
+        )
+        typ = Pair[int, str]
+        info = TypeInfo.analyze(typ)
+        assert info.original_type == typ
+        assert info.origin is tuple
+        assert info.sub_types == (TypeInfo.analyze(str), TypeInfo.analyze(int))
+        assert info.param_info is option
+
     def test_basic_type(self):
         typ = str
         info = TypeInfo.analyze(typ)
