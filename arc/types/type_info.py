@@ -100,6 +100,19 @@ class TypeInfo(t.Generic[T]):
         origin = t.get_origin(annotation) or annotation
         annotated_args: tuple[t.Any, ...] = tuple()
 
+        # PEP 695 keeps Annotated metadata on the alias value, not the alias.
+        if isinstance(origin, getattr(t, "TypeAliasType", ())):
+            alias = t.cast(t.Any, origin)
+            value = alias.__value__
+            if t.get_origin(value) is t.Annotated:
+                bindings = dict(zip(alias.__type_params__, t.get_args(annotation)))
+                if bindings and value.__parameters__:
+                    # The value may use the parameters in a different order.
+                    args = tuple(bindings.get(p, p) for p in value.__parameters__)
+                    value = value[args]
+                annotation = value
+                origin = t.Annotated
+
         if origin is t.Annotated:
             args = t.get_args(annotation)
             annotation = args[0]
